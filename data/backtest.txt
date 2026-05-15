@@ -1,0 +1,33 @@
+//step 1：编写策略逻辑
+def onBar(mutable context, msg, indicator){
+	for(istock in msg.keys()){	
+		&pos=Backtest::getPosition(context.engine,istock)
+		price=msg[istock].close
+		//没有持仓时，买入
+		if(pos.longPosition<1){
+			Backtest::submitOrder(context.engine, (istock,
+			context.tradeTime,5, price+0.02,100, 1),"buyOpen")	    	
+		}
+	}
+}
+//step 2：配置参数
+config = {
+	startDate: 2023.07.11 ,//回测开始日期
+	endDate: 2023.07.11 , //回测结束日期
+	strategyGroup: `stock,//股票策略
+	cash: 1000000.,  //策略初始资金
+	commission: 0.00015,//费用
+	tax: 0.001,
+	dataType: 3//回测行情，dataType = 3 表示分钟行情
+}
+callbacks = { onBar:onBar}
+try{Backtest::dropBacktestEngine("test01")}catch(ex){print ex}//删除引擎
+ //step 3:创建引擎，不开启JIT
+ engine = Backtest::createBacktester("test01", config, callbacks, false)
+ // step 4:执行回测，获取结果
+colName=`symbol`tradeTime`open`low`high`close`volume`amount`upLimitPrice`downLimitPrice
+colType=["SYMBOL","TIMESTAMP","DOUBLE","DOUBLE","DOUBLE","DOUBLE","LONG","DOUBLE","DOUBLE","DOUBLE"]
+dayData = loadText(filename="./barData.csv",schema=table(colName as name ,colType as type ))
+Backtest::appendQuotationMsg(engine, dayData) //执行策略回测
+tradeDetails = Backtest::getTradeDetails(engine) 
+ret = Backtest::getReturnSummary(engine)

@@ -1,0 +1,85 @@
+try{loadPlugin("Backtest")}catch(ex){}
+try{loadPlugin("MatchingEngineSimulator")} catch(ex){}
+go
+
+//选取回测标的
+def beforeTrading(mutable context){
+	context["futuresCode"] = "IC2401"
+	context["stockCode"] = "600000"
+}
+//编写策略
+def onBar( mutable context, msg, indicator){
+	longPos = Backtest::getPosition(context.engine, context["stockCode"], "stock").longPosition
+	if(longPos < 0  and context["stockCode"] in msg.keys() ){
+		price = msg[context["stockCode"]].close
+		symbolSource = msg[context["stockCode"]].symbolSource
+		orderMsg=(context["stockCode"],msg[context["stockCode"]].symbolSource , context.tradeTime, 5, price, ,,100,1,,,)
+		//print("委托订单")
+		Backtest::submitOrder(context.engine, orderMsg,"买入股票",0)		
+	}
+	longPos = Backtest::getPosition(context.engine, context["futuresCode"], "futures").longPosition
+	if(longPos<1 and context["futuresCode"] in msg.keys()){
+		futuresPrice = msg[context["futuresCode"]].close
+		symbolSource = msg[context["futuresCode"]].symbolSource
+		orderMsg=(context["futuresCode"],msg[context["futuresCode"]].symbolSource , context.tradeTime, 5, futuresPrice, ,,100,1,,,)
+		//print("委托订单")
+		Backtest::submitOrder(context.engine, orderMsg,"买入期货",0,"futures")		
+	}
+}
+
+//配置参数
+config = {
+    startDate:2000.01.01,
+    endDate:2025.12.31,
+    strategyGroup: "multiAsset",
+    cash: {
+        stocks:100000000.,
+        futures:100000000.
+    },
+    dataType:3, 
+    matchingMode:3,
+    frequency:0,
+    outputOrderInfo:true, 
+    multiAssetQuoteUnifiedInput:false, 
+    depth:5,
+    commission: 0.00,
+    tax:0.00
+}
+
+//期货数据以及基本信息表
+colName=["symbol","symbolSource","tradeTime","tradingDay","open","low","high","close",
+"volume","amount","upLimitPrice","downLimitPrice","prevClosePrice",
+"settlementPrice","prevSettlementPrice","mainContractHigh","mainContractLow","mainContractClose"]
+colType=["SYMBOL","SYMBOL","TIMESTAMP","DATE","DOUBLE","DOUBLE","DOUBLE","DOUBLE","LONG","DOUBLE",
+"DOUBLE","DOUBLE","DOUBLE","DOUBLE","DOUBLE","DOUBLE","DOUBLE","DOUBLE"]
+futuresData=loadText(filename="./futureData.csv",schema=table(colName as name,colType as type))
+symbol = distinct(futuresData.symbol)
+update futuresData set volume = 10000000
+futuSecurityReference  = table(symbol as symbol, take(1.,size(symbol)) as multiplier, take(1.,size(symbol)) as marginRatio,
+				take(1.,size(symbol)) as tradeUnit, take(0.02,size(symbol)) as priceUnit, take(0.03,size(symbol)) as priceTick, take(0.,size(symbol))$DOUBLE as commission, take(1,size(symbol)) as deliveryCommissionMode)
+
+update futuSecurityReference set assetType=1
+update futuSecurityReference set optType=2
+update futuSecurityReference set strikePrice=2.
+update futuSecurityReference set lastTradingDay=date(now())
+update futuSecurityReference set exerciseDate=date(now())
+update futuSecurityReference set exerciseSettlementDate=date(now())
+				
+
+//股票数据
+stocksData = select "600000" as symbol,"XSHG" as as symbolSource,tradeTime,open,low,high,close,volume,0. as upLimitPrice,0. as downLimitPrice  from futuresData
+dict_msg=dict(STRING,ANY)
+dict_msg["futures"] =select* from  futuresData order by tradeTime
+dict_msg["stocks"] = select  * from stocksData order by tradeTime
+
+//创建引擎，执行回测
+engineName="test01"
+callbacks = { onBar:onBar,beforeTrading:beforeTrading}
+try{Backtest::dropBacktestEngine("test01")}catch(ex){print ex}//删除引擎
+
+engine= Backtest::createBacktester(engineName, config, callbacks,false,futuSecurityReference)
+Backtest::appendQuotationMsg(engine,dict_msg)
+futuresTradeDetails = Backtest::getTradeDetails(engine,"futures")
+Backtest::getDailyTotalPortfolios(engine,"futures")
+Backtest::getDailyTotalPortfolios(engine)
+Backtest::getContextDict(engine)

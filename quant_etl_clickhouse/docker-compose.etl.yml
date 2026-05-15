@@ -1,0 +1,16 @@
+services:
+  quant-etl:
+    build: .
+    container_name: quant-etl
+    env_file:
+      - .env
+    volumes:
+      - ./src:/app/src
+      - ./scripts:/app/scripts
+    networks:
+      - bigdata-net
+    command: ["python", "scripts/run_once.py"]
+
+networks:
+  bigdata-net:
+    external: true

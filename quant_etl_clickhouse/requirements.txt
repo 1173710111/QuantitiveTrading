@@ -1,0 +1,5 @@
+akshare>=1.18
+clickhouse-connect>=0.8
+pandas>=2.0
+python-dotenv>=1.0
+tenacity>=8.2
